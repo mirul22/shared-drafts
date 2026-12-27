@@ -212,6 +212,26 @@ test("downloads a document as Markdown that can be imported again", async ({ bro
   expect((await readFile(await file.path(), "utf8")).trim()).toBe(markdown);
 });
 
+test("a save whose answer is lost isn't treated as another person", async ({ browser }) => {
+  const ana = await openAs(browser, "Ana Reyes");
+  await ana.getByRole("button", { name: "New document" }).click();
+  await text(ana).click();
+  let lost = false;
+  await ana.route("**/api/documents/*", async (route) => {
+    if (lost || route.request().method() !== "PATCH") return route.continue();
+    lost = true;
+    await route.fetch(); // the server saves it
+    await route.abort(); // but the page never hears back
+  });
+  await ana.keyboard.type("Hello");
+  await expect(ana.getByRole("status")).toContainText("Not saved");
+  await ana.keyboard.type(" world");
+  await saved(ana);
+  await expect(ana.getByText("Someone")).toHaveCount(0);
+  await ana.reload();
+  await expect(text(ana)).toHaveText("Hello world");
+});
+
 test("keeps typing safe while the connection is down", async ({ browser }) => {
   const ana = await openAs(browser, "Ana Reyes");
   await newDocument(ana, "Offline");

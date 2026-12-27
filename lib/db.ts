@@ -75,16 +75,14 @@ ON CONFLICT DO NOTHING;
 WITH sample AS (
   INSERT INTO documents (owner_id, title, content)
   SELECT 'ana', 'Welcome: start here', '{"type":"doc","content":[
-    {"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Try sharing"}]},
-    {"type":"paragraph","content":[
-      {"type":"text","text":"Ana owns this document. "},
-      {"type":"text","marks":[{"type":"bold"}],"text":"Ben can edit it"},
-      {"type":"text","text":" and "},
-      {"type":"text","marks":[{"type":"italic"}],"text":"Chloe can only view it"},
-      {"type":"text","text":"."}]},
-    {"type":"bulletList","content":[
-      {"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Switch user from the top right to see each view."}]}]},
-      {"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"To see how a conflict is handled, open this as Ana here and as Ben in a private window, then edit both."}]}]}]}
+    {"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Try it in two minutes"}]},
+    {"type":"paragraph","content":[{"type":"text","text":"Ana owns this document. "},{"type":"text","marks":[{"type":"bold"}],"text":"Ben can edit it"},{"type":"text","text":" and "},{"type":"text","marks":[{"type":"italic"}],"text":"Chloe can only view it"},{"type":"text","text":"."}]},
+    {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Edit with someone"}]},
+    {"type":"orderedList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Open this as Ana here, and as Ben in a private window."}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Type in this list as Ana, and in the notes below as Ben. Both edits are kept."}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Now change the same line in both within 5 seconds. The second person is asked, and nothing is overwritten."}]}]}]},
+    {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Look around"}]},
+    {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Version history shows what changed, and can bring back an old version."}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Select some text, then open comments."}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Download this as Markdown, then import the file again."}]}]}]},
+    {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Notes"}]},
+    {"type":"paragraph","content":[{"type":"text","text":"Write anything here."}]}
   ]}'::jsonb
   WHERE NOT EXISTS (SELECT 1 FROM documents)
   RETURNING id
@@ -94,8 +92,8 @@ SELECT id, u.user_id, u.role FROM sample,
   (VALUES ('ben', 'editor'), ('chloe', 'viewer')) AS u(user_id, role);
 
 -- Documents made before history existed start with what they hold now.
-INSERT INTO revisions (document_id, title, content, saved_by)
-SELECT id, title, content, owner_id FROM documents d
+INSERT INTO revisions (document_id, title, content, saved_by, started_at, saved_at)
+SELECT id, title, content, owner_id, updated_at, updated_at FROM documents d
 WHERE NOT EXISTS (SELECT 1 FROM revisions r WHERE r.document_id = d.id);
 
 COMMIT;

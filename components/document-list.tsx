@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { callApi, errorText } from "@/lib/client";
+import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "@/lib/content";
 import type { Role } from "@/lib/documents";
+import { AppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 
@@ -45,6 +47,8 @@ export function DocumentList({ documents }: { documents: ListItem[] }) {
 
   const importFile = (file: File) =>
     run("import", async () => {
+      // Checked here too, because the host refuses very large uploads with its own error.
+      if (file.size > MAX_FILE_BYTES) throw new AppError(413, FILE_TOO_LARGE);
       const form = new FormData();
       form.set("file", file);
       const result = await callApi<{ id: string; simplified: boolean }>("POST", "/api/import", form);

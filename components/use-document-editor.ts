@@ -3,12 +3,13 @@
 import { useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
+import { applyContent } from "@/lib/apply-content";
 import { callApi, errorText } from "@/lib/client";
 import type { Comment, PersonHere, Sync } from "@/lib/collaboration";
-import { DEFAULT_TITLE, extensions } from "@/lib/content";
+import { cleanTitle, DEFAULT_TITLE, extensions } from "@/lib/content";
 import type { FullDocument, Snapshot } from "@/lib/documents";
 import { AppError } from "@/lib/errors";
-import { mergeContent } from "@/lib/merge";
+import { mergeContent, sameContent } from "@/lib/merge";
 
 const SAVE_DELAY = 800;
 const RETRY_DELAY = 5000;
@@ -41,6 +42,8 @@ export function useDocumentEditor(doc: OpenDocument) {
     version: doc.version,
     // What the server had at that version. Merging needs it to see who changed what.
     synced: { title: doc.title, content: doc.content },
+    // Sent without an answer. The server may have saved one of them anyway.
+    unconfirmed: [] as Snapshot[],
     dirty: false,
     checkpoint: false,
     blocked: false,
@@ -110,11 +113,13 @@ export function useDocumentEditor(doc: OpenDocument) {
       });
       s.version = result.version;
       s.synced = sent;
+      s.unconfirmed = [];
       if (checkpoint) s.checkpoint = false;
       setStatus({ state: s.dirty ? "saving" : "saved" });
       return true;
     } catch (saveError) {
       s.dirty = true;
+      if (s.unconfirmed.at(-1)?.content !== sent.content) s.unconfirmed.push(sent);
       let error = saveError;
       if (error instanceof AppError && error.status === 409) {
         try {
@@ -139,13 +144,31 @@ export function useDocumentEditor(doc: OpenDocument) {
   async function mergeLatest(): Promise<boolean> {
     const s = save.current;
     const latest = await callApi<FullDocument>("GET", `/api/documents/${doc.id}`);
-    const content = mergeContent(s.synced.content, s.content, latest.content);
+    // Our own save can go through while its answer is lost. That isn't another person.
+    const ours = s.unconfirmed.some(
+      (sent) => cleanTitle(sent.title) === latest.title && sameContent(sent.content, latest.content),
+    );
+    const base = ours ? latest : s.synced;
+    const content = mergeContent(base.content, s.content, latest.content);
     if (!content || !editor) return false;
-    const newTitle = s.title === s.synced.title ? latest.title : s.title;
-    Object.assign(s, { title: newTitle, content, version: latest.version, synced: latest });
+
+    const renamed = cleanTitle(s.title) !== cleanTitle(base.title);
+    const lostTitle = renamed && ![base.title, cleanTitle(s.title)].includes(latest.title);
+    const newTitle = renamed ? s.title : latest.title;
+    Object.assign(s, {
+      title: newTitle,
+      content,
+      version: latest.version,
+      synced: latest,
+      unconfirmed: [],
+    });
     setTitle(newTitle);
     replaceContent(editor, content);
-    toast.success("Someone else was editing too. Both sets of changes were kept.");
+    if (lostTitle) {
+      toast.warning(`Both edits were kept, but your title replaced "${latest.title}".`);
+    } else if (!ours) {
+      toast.success("Someone else was editing too. Both sets of changes were kept.");
+    }
     return true;
   }
 
@@ -235,17 +258,8 @@ export function useDocumentEditor(doc: OpenDocument) {
   };
 }
 
-/** Swaps in only the part that changed, so the cursor stays where it is. */
+/** Undo should only undo your own typing, and this isn't a new edit to save. */
 function replaceContent(editor: Editor, content: FullDocument["content"]) {
-  const { doc, tr } = editor.state;
-  const next = editor.schema.nodeFromJSON(content);
-  const start = doc.content.findDiffStart(next.content);
-  const end = doc.content.findDiffEnd(next.content);
-  if (start === null || !end) return;
-  // Repeated text can make the two ends overlap. Push them apart again.
-  const overlap = Math.max(0, start - Math.min(end.a, end.b));
-  tr.replace(start, end.a + overlap, next.slice(start, end.b + overlap));
-  if (!tr.doc.eq(next)) tr.replaceWith(0, tr.doc.content.size, next.content);
-  // Undo should only undo your own typing, and this isn't a new edit to save.
+  const tr = applyContent(editor.state, content);
   editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
 }

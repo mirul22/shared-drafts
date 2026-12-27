@@ -17,6 +17,9 @@ export const EMPTY_CONTENT: JSONContent = {
 };
 
 const MAX_CONTENT_CHARS = 1_000_000;
+
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const FILE_TOO_LARGE = "The file is too large. The limit is 2 MB.";
 const schema = getSchema(extensions);
 
 export function cleanTitle(title: string): string {
