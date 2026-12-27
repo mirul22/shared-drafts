@@ -10,6 +10,7 @@ const changes = z.object({
   title: z.string(),
   content: z.unknown(),
   version: z.number().int().positive(),
+  checkpoint: z.boolean().optional(),
 });
 
 export function GET(_request: Request, { params }: Context) {
@@ -28,6 +29,7 @@ export function PATCH(request: Request, { params }: Context) {
       title: cleanTitle(body.title),
       content: checkContent(body.content),
       version: body.version,
+      checkpoint: body.checkpoint,
     });
     return { version };
   });

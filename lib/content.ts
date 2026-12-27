@@ -23,6 +23,12 @@ export function cleanTitle(title: string): string {
   return title.trim().slice(0, 120) || DEFAULT_TITLE;
 }
 
+/** The words only, one line for each block. */
+export function plainText(content: JSONContent): string {
+  const doc = schema.nodeFromJSON(content);
+  return doc.textBetween(0, doc.content.size, "\n", "\n");
+}
+
 /** Only accepts content the editor itself could have produced. */
 export function checkContent(value: unknown): JSONContent {
   if ((JSON.stringify(value) ?? "").length > MAX_CONTENT_CHARS) {

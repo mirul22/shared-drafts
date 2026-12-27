@@ -142,6 +142,26 @@ test("a clash in the same paragraph keeps both people's text", async ({ browser 
   await expect(text(ana)).toContainText("First part by Ana");
 });
 
+test("shows what changed and restores an old version", async ({ browser }) => {
+  const { ana, ben, catchUp } = await openTogether(browser, "History");
+  catchUp();
+  await addTo(ben, "Second part", " rewritten");
+  await expect(ben.getByRole("status")).toHaveText("Saving…");
+  await saved(ben);
+
+  await ben.getByRole("button", { name: "Version history" }).click();
+  const panel = ben.getByRole("dialog");
+  await expect(panel.locator("ins")).toContainText("rewritten");
+  await panel.getByRole("button", { name: /Ana Reyes/ }).click();
+  await panel.getByRole("button", { name: "Restore this version" }).click();
+  await expect(text(ben)).not.toContainText("rewritten");
+  await saved(ben);
+  await expect(text(ana)).not.toContainText("rewritten");
+
+  await ben.getByRole("button", { name: "Version history" }).click();
+  await expect(panel.locator("del")).toContainText("rewritten"); // nothing was lost
+});
+
 test("shows another person's edits without a reload", async ({ browser }) => {
   const ana = await openAs(browser, "Ana Reyes");
   await newDocument(ana, "Together");
