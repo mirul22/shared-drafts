@@ -42,4 +42,4 @@ Browser (React, Tiptap) → Next.js routes → Postgres
 1. Show "Ben saved a newer version" before you start typing, not after.
 2. Version history, since each save already has a number.
 3. Real sign-in, replacing only `lib/session.ts`.
-4. Browser tests for the editor. The clash and lost connection cases were tested by hand.
+4. Error monitoring on the live app.

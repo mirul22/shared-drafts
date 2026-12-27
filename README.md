@@ -33,8 +33,10 @@ Open http://localhost:3000. Data is kept in the `.data` folder. Stop the app and
 npm test
 npm run typecheck
 npm run lint
-npm run build
+npm run test:browser   # builds the app, then uses it in Chrome
 ```
+
+GitHub Actions runs all of these on every pull request.
 
 ## Importing files
 
@@ -63,3 +65,4 @@ Tables and demo accounts are created on the first visit.
 | `components/editor.tsx` | The editor and autosave |
 | `app/api/` | Thin routes: check the session, check the input, call `lib/` |
 | `tests/` | Access, saving and import tests |
+| `e2e/` | The main flows, tested in a real browser |
