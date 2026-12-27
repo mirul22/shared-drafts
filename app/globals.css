@@ -57,7 +57,7 @@
   --ring: #3a6680;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --background: #1b1c1e;
     --foreground: #e4e4e1;
@@ -111,3 +111,8 @@
 .document hr { margin-block: 1.5em; }
 .document pre, .document code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; background: var(--muted); border-radius: 6px; padding: 0.1em 0.3em; }
 .document pre { padding: 12px; white-space: pre-wrap; }
+
+@media print {
+  :root { color-scheme: light; }
+  .document { padding: 0; min-height: 0; }
+}

@@ -4,6 +4,7 @@ import { useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { callApi, errorText } from "@/lib/client";
+import type { Comment, PersonHere, Sync } from "@/lib/collaboration";
 import { DEFAULT_TITLE, extensions } from "@/lib/content";
 import type { FullDocument, Snapshot } from "@/lib/documents";
 import { AppError } from "@/lib/errors";
@@ -29,6 +30,9 @@ export function useDocumentEditor(doc: OpenDocument) {
   const canEdit = doc.role !== "viewer";
   const [title, setTitle] = useState(doc.title);
   const [status, setStatus] = useState<SaveState>({ state: "saved" });
+
+  const [people, setPeople] = useState<PersonHere[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
 
   // Saving runs outside rendering, so what it needs lives in one ref.
   const save = useRef({
@@ -145,19 +149,25 @@ export function useDocumentEditor(doc: OpenDocument) {
     return true;
   }
 
-  /** Brings in what others saved, but never over text that isn't saved yet. */
-  const checkForUpdates = useEffectEvent(async () => {
+  /**
+   * Tells the server this page is open and picks up what changed. A newer
+   * version is never put over text that isn't saved yet. The next save merges it.
+   */
+  const checkIn = useEffectEvent(async () => {
     const s = save.current;
     const busy = () => s.dirty || s.inFlight !== null || s.blocked;
-    if (document.hidden || !editor || busy()) return;
+    if (document.hidden || !editor) return;
     try {
-      const latest = await callApi<FullDocument>("GET", `/api/documents/${doc.id}`);
-      if (busy()) return; // they started typing while we were asking
+      const url = `/api/documents/${doc.id}/sync`;
+      const latest = await callApi<Sync>("POST", url, { version: s.version });
+      setPeople(latest.people);
+      setComments(latest.comments);
+      if (busy()) return;
       if (latest.role !== doc.role) return window.location.reload();
-      if (latest.version <= s.version) return;
+      if (!latest.newer || latest.newer.version <= s.version) return;
 
-      const { title: newTitle, content, version } = latest;
-      Object.assign(s, { title: newTitle, content, version, synced: latest });
+      const { title: newTitle, content, version } = latest.newer;
+      Object.assign(s, { title: newTitle, content, version, synced: latest.newer });
       setTitle(newTitle);
       replaceContent(editor, content);
     } catch (error) {
@@ -170,14 +180,16 @@ export function useDocumentEditor(doc: OpenDocument) {
   });
 
   useEffect(() => {
-    const check = () => void checkForUpdates();
+    const check = () => void checkIn();
     const warn = (event: BeforeUnloadEvent) => {
       if (save.current.dirty || save.current.inFlight) event.preventDefault();
     };
+    const first = setTimeout(check, 300); // once the editor is ready
     const timer = setInterval(check, CHECK_DELAY);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("beforeunload", warn);
     return () => {
+      clearTimeout(first);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("beforeunload", warn);
@@ -207,7 +219,20 @@ export function useDocumentEditor(doc: OpenDocument) {
     window.location.reload();
   }
 
-  return { editor, canEdit, title, rename, status, saveNow, restore, saveAsCopy, discard };
+  return {
+    editor,
+    canEdit,
+    title,
+    rename,
+    status,
+    people,
+    comments,
+    setComments,
+    saveNow,
+    restore,
+    saveAsCopy,
+    discard,
+  };
 }
 
 /** Swaps in only the part that changed, so the cursor stays where it is. */

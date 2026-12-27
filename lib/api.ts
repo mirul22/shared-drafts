@@ -41,3 +41,10 @@ export async function documentId(params: Promise<{ id: string }>): Promise<strin
   }
   return id;
 }
+
+/** Reads a whole number id from the address. */
+export function idParam(value: string, notFound: string): number {
+  const { data } = z.coerce.number().int().positive().max(2 ** 31 - 1).safeParse(value);
+  if (!data) throw new AppError(404, notFound);
+  return data;
+}
