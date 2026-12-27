@@ -107,6 +107,23 @@ test("a clash keeps both people's text", async ({ browser }) => {
   await expect(text(ana)).toContainText("Text from Ana");
 });
 
+test("shows another person's edits without a reload", async ({ browser }) => {
+  const ana = await openAs(browser, "Ana Reyes");
+  await newDocument(ana, "Together");
+  await shareWithBen(ana, "Can edit");
+  const ben = await openAs(browser, "Ben Carter", new URL(ana.url()).pathname);
+
+  await text(ana).click();
+  await ana.keyboard.type("Hello from Ana");
+  await expect(text(ben)).toContainText("Hello from Ana", { timeout: 10_000 });
+
+  // Ben now has the newest version, so his edit saves without a clash.
+  await text(ben).click();
+  await ben.keyboard.press("Control+End");
+  await ben.keyboard.type(" and Ben");
+  await expect(text(ana)).toContainText("Hello from Ana and Ben", { timeout: 10_000 });
+});
+
 test("keeps typing safe while the connection is down", async ({ browser }) => {
   const ana = await openAs(browser, "Ana Reyes");
   await newDocument(ana, "Offline");

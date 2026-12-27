@@ -1,7 +1,7 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { callApi, errorText } from "@/lib/client";
 import { DEFAULT_TITLE, extensions } from "@/lib/content";
 import type { FullDocument } from "@/lib/documents";
@@ -11,6 +11,7 @@ import { UserMenu } from "./user-menu";
 
 const SAVE_DELAY = 800;
 const RETRY_DELAY = 5000;
+const CHECK_DELAY = 5000;
 
 type Props = {
   doc: Pick<FullDocument, "id" | "title" | "content" | "version" | "role" | "ownerName">;
@@ -117,6 +118,46 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  /** Brings in what others saved, but never over text that isn't saved yet. */
+  const checkForUpdates = useEffectEvent(async () => {
+    const s = save.current;
+    const busy = () => s.dirty || s.inFlight !== null || s.blocked;
+    if (document.hidden || !editor || busy()) return;
+    try {
+      const latest = await callApi<FullDocument>("GET", `/api/documents/${doc.id}`);
+      if (busy()) return; // they started typing while we were asking
+      if (latest.role !== doc.role) return window.location.reload();
+      if (latest.version <= s.version) return;
+
+      const { title: newTitle, content, version } = latest;
+      Object.assign(s, { title: newTitle, content, version });
+      setTitle(newTitle);
+      const { from, to } = editor.state.selection;
+      editor
+        .chain()
+        .setMeta("addToHistory", false) // undo should only undo your own typing
+        .setContent(content, { emitUpdate: false })
+        .setTextSelection({ from, to })
+        .run();
+    } catch (error) {
+      // Signed out or access removed: the reload shows the right page.
+      // Anything else, like a lost connection, is tried again next time.
+      if (error instanceof AppError && [401, 404].includes(error.status) && !busy()) {
+        window.location.reload();
+      }
+    }
+  });
+
+  useEffect(() => {
+    const check = () => void checkForUpdates();
+    const timer = setInterval(check, CHECK_DELAY);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, []);
 
   async function saveAsCopy() {
