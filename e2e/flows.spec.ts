@@ -81,31 +81,65 @@ test("a viewer can read a shared document but not change it", async ({ browser }
   await expect(chloe.getByRole("heading", { name: "Document not found" })).toBeVisible();
 });
 
-test("a clash keeps both people's text", async ({ browser }) => {
+/** Ana and Ben open the same three paragraphs, and Ben misses Ana's next save. */
+async function openTogether(browser: Browser, title: string) {
   const ana = await openAs(browser, "Ana Reyes");
-  await newDocument(ana, "Clash");
+  await ana.getByLabel("File to import").setInputFiles({
+    name: `${title}.md`,
+    mimeType: "text/markdown",
+    buffer: Buffer.from("First part\n\nSecond part\n\nThird part"),
+  });
+  await expect(text(ana)).toContainText("Third part");
   await shareWithBen(ana, "Can edit");
 
   const ben = await openAs(browser, "Ben Carter", new URL(ana.url()).pathname);
-  // Keep Ben on the old version, as if his connection were slow.
+  let behind = true;
   await ben.route("**/api/documents/*", (route) =>
-    route.request().method() === "GET" ? route.abort() : route.continue(),
+    behind && route.request().method() === "GET" ? route.abort() : route.continue(),
   );
+  const catchUp = () => {
+    behind = false;
+  };
+  return { ana, ben, catchUp };
+}
 
-  await text(ana).click();
-  await ana.keyboard.type("Text from Ana");
+async function addTo(page: Page, paragraph: string, words: string) {
+  await text(page).getByText(paragraph).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(words);
+}
+
+test("merges edits to different paragraphs", async ({ browser }) => {
+  const { ana, ben, catchUp } = await openTogether(browser, "Merge");
+  await addTo(ana, "First part", " by Ana");
   await expect(ana.getByRole("status")).toHaveText("Saving…");
   await saved(ana);
 
-  await text(ben).click();
-  await ben.keyboard.type("Text from Ben");
+  await addTo(ben, "Second part", " by Ben");
+  catchUp();
+  await expect(ben.getByText("Both sets of changes were kept")).toBeVisible();
+  await expect(text(ben)).toContainText("First part by Ana");
+  await ben.keyboard.type("!"); // the cursor didn't move
+  await expect(text(ben)).toContainText("Second part by Ben!");
+  await saved(ben);
+  await expect(text(ana)).toContainText("Second part by Ben!", { timeout: 10_000 });
+});
+
+test("a clash in the same paragraph keeps both people's text", async ({ browser }) => {
+  const { ana, ben, catchUp } = await openTogether(browser, "Clash");
+  await addTo(ana, "First part", " by Ana");
+  await expect(ana.getByRole("status")).toHaveText("Saving…");
+  await saved(ana);
+
+  await addTo(ben, "First part", " by Ben");
+  catchUp();
   await expect(ben.getByText("Someone saved a newer version")).toBeVisible();
   await ben.getByRole("button", { name: "Save mine as a copy" }).click();
   await expect(ben.getByLabel("Document title")).toHaveValue("Clash (my copy)");
-  await expect(text(ben)).toContainText("Text from Ben");
+  await expect(text(ben)).toContainText("First part by Ben");
 
   await ana.reload();
-  await expect(text(ana)).toContainText("Text from Ana");
+  await expect(text(ana)).toContainText("First part by Ana");
 });
 
 test("shows another person's edits without a reload", async ({ browser }) => {

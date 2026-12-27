@@ -1,11 +1,13 @@
 "use client";
 
-import { useEditor } from "@tiptap/react";
+import { useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 import { callApi, errorText } from "@/lib/client";
 import { DEFAULT_TITLE, extensions } from "@/lib/content";
 import type { FullDocument } from "@/lib/documents";
 import { AppError } from "@/lib/errors";
+import { mergeContent } from "@/lib/merge";
 
 const SAVE_DELAY = 800;
 const RETRY_DELAY = 5000;
@@ -17,8 +19,8 @@ export type OpenDocument = Pick<
 >;
 
 /**
- * "failed" is tried again by itself. "blocked" can't be: a newer version
- * exists or access changed, so the person has to choose what to do.
+ * "failed" is tried again by itself. "blocked" can't be: two people rewrote
+ * the same text or access changed, so the person has to choose what to do.
  */
 export type SaveState = { state: "saved" | "saving" | "failed" | "blocked"; message?: string };
 
@@ -33,6 +35,8 @@ export function useDocumentEditor(doc: OpenDocument) {
     title: doc.title,
     content: doc.content,
     version: doc.version,
+    // What the server had at that version. Merging needs it to see who changed what.
+    synced: { title: doc.title, content: doc.content },
     dirty: false,
     blocked: false,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -91,17 +95,26 @@ export function useDocumentEditor(doc: OpenDocument) {
 
   async function sendChanges(): Promise<boolean> {
     const s = save.current;
+    const sent = { title: s.title, content: s.content };
     try {
       const result = await callApi<{ version: number }>("PATCH", `/api/documents/${doc.id}`, {
-        title: s.title,
-        content: s.content,
+        ...sent,
         version: s.version,
       });
       s.version = result.version;
+      s.synced = sent;
       setStatus({ state: s.dirty ? "saving" : "saved" });
       return true;
-    } catch (error) {
+    } catch (saveError) {
       s.dirty = true;
+      let error = saveError;
+      if (error instanceof AppError && error.status === 409) {
+        try {
+          if (await mergeLatest()) return true; // still dirty, so saveNow sends the result
+        } catch (mergeError) {
+          error = mergeError;
+        }
+      }
       const message = errorText(error);
       if (error instanceof AppError && [403, 404, 409].includes(error.status)) {
         s.blocked = true;
@@ -112,6 +125,20 @@ export function useDocumentEditor(doc: OpenDocument) {
       }
       return false;
     }
+  }
+
+  /** Someone saved first. True if both people's edits fit together. */
+  async function mergeLatest(): Promise<boolean> {
+    const s = save.current;
+    const latest = await callApi<FullDocument>("GET", `/api/documents/${doc.id}`);
+    const content = mergeContent(s.synced.content, s.content, latest.content);
+    if (!content || !editor) return false;
+    const newTitle = s.title === s.synced.title ? latest.title : s.title;
+    Object.assign(s, { title: newTitle, content, version: latest.version, synced: latest });
+    setTitle(newTitle);
+    replaceContent(editor, content);
+    toast.success("Someone else was editing too. Both sets of changes were kept.");
+    return true;
   }
 
   /** Brings in what others saved, but never over text that isn't saved yet. */
@@ -126,15 +153,9 @@ export function useDocumentEditor(doc: OpenDocument) {
       if (latest.version <= s.version) return;
 
       const { title: newTitle, content, version } = latest;
-      Object.assign(s, { title: newTitle, content, version });
+      Object.assign(s, { title: newTitle, content, version, synced: latest });
       setTitle(newTitle);
-      const { from, to } = editor.state.selection;
-      editor
-        .chain()
-        .setMeta("addToHistory", false) // undo should only undo your own typing
-        .setContent(content, { emitUpdate: false })
-        .setTextSelection({ from, to })
-        .run();
+      replaceContent(editor, content);
     } catch (error) {
       // Signed out or access removed: the reload shows the right page.
       // Anything else, like a lost connection, is tried again next time.
@@ -174,4 +195,19 @@ export function useDocumentEditor(doc: OpenDocument) {
   }
 
   return { editor, canEdit, title, rename, status, saveNow, saveAsCopy, discard };
+}
+
+/** Swaps in only the part that changed, so the cursor stays where it is. */
+function replaceContent(editor: Editor, content: FullDocument["content"]) {
+  const { doc, tr } = editor.state;
+  const next = editor.schema.nodeFromJSON(content);
+  const start = doc.content.findDiffStart(next.content);
+  const end = doc.content.findDiffEnd(next.content);
+  if (start === null || !end) return;
+  // Repeated text can make the two ends overlap. Push them apart again.
+  const overlap = Math.max(0, start - Math.min(end.a, end.b));
+  tr.replace(start, end.a + overlap, next.slice(start, end.b + overlap));
+  if (!tr.doc.eq(next)) tr.replaceWith(0, tr.doc.content.size, next.content);
+  // Undo should only undo your own typing, and this isn't a new edit to save.
+  editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
 }
