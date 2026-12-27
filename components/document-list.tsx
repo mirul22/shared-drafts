@@ -1,9 +1,15 @@
 "use client";
 
+import { FileText, Plus, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { callApi, errorText } from "@/lib/client";
 import type { Role } from "@/lib/documents";
+import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "./confirm-dialog";
 
 export type ListItem = {
   id: string;
@@ -17,15 +23,15 @@ export function DocumentList({ documents }: { documents: ListItem[] }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [toDelete, setToDelete] = useState<ListItem | null>(null);
 
   async function run(label: string, action: () => Promise<void>) {
     setBusy(label);
-    setError("");
     try {
       await action();
-    } catch (e) {
-      setError(errorText(e));
+    } catch (error) {
+      toast.error(errorText(error));
     } finally {
       setBusy("");
     }
@@ -45,88 +51,139 @@ export function DocumentList({ documents }: { documents: ListItem[] }) {
       window.location.assign(`/d/${result.id}${result.simplified ? "?simplified=1" : ""}`);
     });
 
-  const remove = (doc: ListItem) => {
-    if (!window.confirm(`Delete "${doc.title}" for everyone? This can't be undone.`)) return;
-    void run(doc.id, async () => {
+  const remove = (doc: ListItem) =>
+    run(doc.id, async () => {
       await callApi("DELETE", `/api/documents/${doc.id}`);
+      toast.success(`Deleted "${doc.title}"`);
       router.refresh();
     });
-  };
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files[0];
+    if (file && !busy) void importFile(file);
+  }
 
   const owned = documents.filter((d) => d.role === "owner");
   const shared = documents.filter((d) => d.role !== "owner");
 
   return (
-    <>
-      <div className="actions">
-        <button className="primary" disabled={busy !== ""} onClick={create}>
-          {busy === "create" ? "Creating…" : "New document"}
-        </button>
-        <button disabled={busy !== ""} onClick={() => fileInput.current?.click()}>
-          {busy === "import" ? "Importing…" : "Import file"}
-        </button>
-        <span className="muted">.txt, .md or .docx, up to 2 MB</span>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".txt,.md,.docx"
-          aria-label="File to import"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = ""; // so the same file can be picked again
-            if (file) void importFile(file);
-          }}
-        />
-      </div>
-      {error && <p role="alert" className="error">{error}</p>}
+    <div
+      className={cn("min-h-[calc(100dvh-4rem)]", dragging && "bg-accent")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={drop}
+    >
+      <main className="mx-auto w-full max-w-3xl space-y-10 px-4 py-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="lg" disabled={busy !== ""} onClick={create}>
+            <Plus aria-hidden /> {busy === "create" ? "Creating…" : "New document"}
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            disabled={busy !== ""}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Upload aria-hidden /> {busy === "import" ? "Importing…" : "Import file"}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            {dragging ? "Drop to import" : "Or drop a .txt, .md or .docx here, up to 2 MB"}
+          </p>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".txt,.md,.docx"
+            aria-label="File to import"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // so the same file can be picked again
+              if (file) void importFile(file);
+            }}
+          />
+        </div>
 
-      <section>
-        <h2>My documents</h2>
-        {owned.length === 0 && (
-          <p className="muted">Nothing here yet. Create a document or import a file.</p>
-        )}
-        <ul className="list">
+        <Section
+          title="My documents"
+          empty={owned.length === 0 && "Nothing here yet. Create a document or import a file."}
+        >
           {owned.map((doc) => (
-            <li key={doc.id}>
-              <a className="row" href={`/d/${doc.id}`}>
-                <span className="row-title">{doc.title}</span>
-                <span className="muted">{doc.updated}</span>
-              </a>
-              <button
-                className="quiet"
+            <Row key={doc.id} doc={doc}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground"
                 disabled={busy !== ""}
                 aria-label={`Delete ${doc.title}`}
-                onClick={() => remove(doc)}
+                onClick={() => setToDelete(doc)}
               >
-                Delete
-              </button>
-            </li>
+                <Trash2 aria-hidden />
+              </Button>
+            </Row>
           ))}
-        </ul>
-      </section>
+        </Section>
 
-      <section>
-        <h2>Shared with me</h2>
-        {shared.length === 0 && (
-          <p className="muted">Documents other people share with you will show here.</p>
+        <Section
+          title="Shared with me"
+          empty={shared.length === 0 && "Documents other people share with you will show here."}
+        >
+          {shared.map((doc) => <Row key={doc.id} doc={doc} />)}
+        </Section>
+      </main>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        title={`Delete "${toDelete?.title}"?`}
+        description="It will be deleted for everyone it is shared with. This can't be undone."
+        action="Delete"
+        onConfirm={() => toDelete && void remove(toDelete)}
+      />
+    </div>
+  );
+}
+
+type SectionProps = { title: string; empty: string | false; children: ReactNode };
+
+function Section({ title, empty, children }: SectionProps) {
+  return (
+    <section className="space-y-3">
+      <h2 className="font-medium">{title}</h2>
+      {empty ? (
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+          {empty}
+        </p>
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">{children}</ul>
+      )}
+    </section>
+  );
+}
+
+function Row({ doc, children }: { doc: ListItem; children?: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 pr-2 first:rounded-t-xl last:rounded-b-xl hover:bg-accent/60">
+      <a href={`/d/${doc.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
+        <FileText className="size-5 shrink-0 text-primary" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{doc.title}</span>
+          <span className="block text-sm text-muted-foreground">
+            {doc.role !== "owner" && `${doc.ownerName} · `}
+            {doc.updated}
+          </span>
+        </span>
+        {doc.role !== "owner" && (
+          <Badge variant="secondary">{doc.role === "editor" ? "Can edit" : "View only"}</Badge>
         )}
-        <ul className="list">
-          {shared.map((doc) => (
-            <li key={doc.id}>
-              <a className="row" href={`/d/${doc.id}`}>
-                <span className="row-title">
-                  {doc.title}
-                  <small className="muted">
-                    From {doc.ownerName} · {doc.role === "editor" ? "Can edit" : "View only"}
-                  </small>
-                </span>
-                <span className="muted">{doc.updated}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
+      </a>
+      {children}
+    </li>
   );
 }

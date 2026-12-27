@@ -4,7 +4,7 @@ async function openAs(browser: Browser, name: string, path = "/"): Promise<Page>
   const page = await (await browser.newContext()).newPage();
   await page.goto(path);
   await page.getByRole("button", { name }).click();
-  await expect(page.getByText("Switch user")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Account: ${name}` })).toBeVisible();
   return page;
 }
 
@@ -18,9 +18,10 @@ const text = (page: Page) => page.getByLabel("Document text");
 const saved = (page: Page) => expect(page.getByRole("status")).toHaveText("Saved");
 
 async function shareWithBen(page: Page, access: "Can edit" | "View only") {
-  await page.getByRole("button", { name: "Share" }).click();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
   await page.getByLabel("Email").fill("ben@example.com");
-  await page.locator("form select").selectOption(access);
+  await page.getByRole("combobox", { name: "Access", exact: true }).click();
+  await page.getByRole("option", { name: access }).click();
   await page.getByRole("button", { name: "Add" }).click();
   await expect(page.getByLabel("Access for Ben Carter")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -72,7 +73,7 @@ test("a viewer can read a shared document but not change it", async ({ browser }
   await expect(ben.getByText("View only")).toBeVisible();
   await expect(text(ben)).toHaveAttribute("contenteditable", "false");
   await expect(ben.getByRole("toolbar")).toHaveCount(0);
-  await expect(ben.getByRole("button", { name: "Share" })).toHaveCount(0);
+  await expect(ben.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
 
   const path = new URL(ben.url()).pathname;
   const chloe = await openAs(browser, "Chloe Tan");

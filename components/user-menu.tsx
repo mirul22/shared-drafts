@@ -1,6 +1,17 @@
 "use client";
 
+import { ArrowLeftRight } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { callApi, errorText } from "@/lib/client";
+import { PersonAvatar } from "./person-avatar";
 
 type Props = {
   name: string;
@@ -14,15 +25,24 @@ export function UserMenu({ name, beforeSwitch }: Props) {
     try {
       await callApi("DELETE", "/api/session");
       window.location.assign("/");
-    } catch (e) {
-      window.alert(errorText(e));
+    } catch (error) {
+      toast.error(errorText(error));
     }
   }
 
   return (
-    <div className="user-menu">
-      <span>{name}</span>
-      <button className="quiet" onClick={switchUser}>Switch user</button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={`Account: ${name}`}>
+          <PersonAvatar name={name} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuLabel>{name}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={switchUser}>
+          <ArrowLeftRight aria-hidden /> Switch user
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,5 +1,24 @@
 import { useEditorState, type Editor } from "@tiptap/react";
-import type { ReactNode } from "react";
+import {
+  Bold,
+  Italic,
+  List,
+  ListOrdered,
+  Redo2,
+  Underline,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 type Level = 1 | 2 | 3;
 
@@ -26,76 +45,66 @@ export function Toolbar({ editor }: { editor: Editor }) {
   }
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Formatting">
-      <select
-        aria-label="Text style"
-        value={state.block}
-        onChange={(e) => setBlock(e.target.value)}
-      >
-        <option value={0}>Normal text</option>
-        <option value={1}>Heading 1</option>
-        <option value={2}>Heading 2</option>
-        <option value={3}>Heading 3</option>
-      </select>
-      <Tool label="Bold (Ctrl+B)" on={state.bold} run={() => chain().toggleBold().run()}>
-        <b>B</b>
-      </Tool>
-      <Tool label="Italic (Ctrl+I)" on={state.italic} run={() => chain().toggleItalic().run()}>
-        <i>I</i>
-      </Tool>
-      <Tool
-        label="Underline (Ctrl+U)"
-        on={state.underline}
-        run={() => chain().toggleUnderline().run()}
-      >
-        <u>U</u>
-      </Tool>
-      <Tool label="Bulleted list" on={state.bullets} run={() => chain().toggleBulletList().run()}>
-        <Icon path="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
-      </Tool>
-      <Tool label="Numbered list" on={state.numbers} run={() => chain().toggleOrderedList().run()}>
-        <Icon path="M10 6h10M10 12h10M10 18h10M4 4l1.5-1v5M4 14.5c.5-1.5 3-1 2.5.5L4 18.500h3" />
-      </Tool>
-      <Tool label="Undo (Ctrl+Z)" disabled={!state.canUndo} run={() => chain().undo().run()}>
-        <Icon path="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
-      </Tool>
-      <Tool label="Redo (Ctrl+Y)" disabled={!state.canRedo} run={() => chain().redo().run()}>
-        <Icon path="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
-      </Tool>
+    <div
+      role="toolbar"
+      aria-label="Formatting"
+      className="flex items-center gap-1 overflow-x-auto px-4 py-2 sm:justify-center"
+    >
+      <Select value={String(state.block)} onValueChange={setBlock}>
+        <SelectTrigger aria-label="Text style" className="w-34 shrink-0">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          onCloseAutoFocus={(e) => {
+            e.preventDefault(); // go back to the text, not to this menu
+            editor.commands.focus();
+          }}
+        >
+          <SelectItem value="0">Normal text</SelectItem>
+          <SelectItem value="1">Heading 1</SelectItem>
+          <SelectItem value="2">Heading 2</SelectItem>
+          <SelectItem value="3">Heading 3</SelectItem>
+        </SelectContent>
+      </Select>
+      <Tool label="Bold" keys="Ctrl+B" icon={Bold} on={state.bold} run={() => chain().toggleBold().run()} />
+      <Tool label="Italic" keys="Ctrl+I" icon={Italic} on={state.italic} run={() => chain().toggleItalic().run()} />
+      <Tool label="Underline" keys="Ctrl+U" icon={Underline} on={state.underline} run={() => chain().toggleUnderline().run()} />
+      <Tool label="Bulleted list" icon={List} on={state.bullets} run={() => chain().toggleBulletList().run()} />
+      <Tool label="Numbered list" icon={ListOrdered} on={state.numbers} run={() => chain().toggleOrderedList().run()} />
+      <Tool label="Undo" keys="Ctrl+Z" icon={Undo2} disabled={!state.canUndo} run={() => chain().undo().run()} />
+      <Tool label="Redo" keys="Ctrl+Y" icon={Redo2} disabled={!state.canRedo} run={() => chain().redo().run()} />
     </div>
   );
 }
 
 type ToolProps = {
   label: string;
+  keys?: string;
+  icon: LucideIcon;
   on?: boolean;
   disabled?: boolean;
   run: () => void;
-  children: ReactNode;
 };
 
-function Tool({ label, on, disabled, run, children }: ToolProps) {
+function Tool({ label, keys, icon: Icon, on, disabled, run }: ToolProps) {
   return (
-    <button
-      type="button"
-      className="tool"
-      title={label}
-      aria-label={label}
-      aria-pressed={on}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()} // keep the text selection
-      onClick={run}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={path} />
-    </svg>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn("shrink-0", on && "bg-accent text-primary")}
+          aria-label={label}
+          aria-pressed={on}
+          disabled={disabled}
+          onMouseDown={(e) => e.preventDefault()} // keep the text selection
+          onClick={run}
+        >
+          <Icon aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{keys ? `${label} (${keys})` : label}</TooltipContent>
+    </Tooltip>
   );
 }
