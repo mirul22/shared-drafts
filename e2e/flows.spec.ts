@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 async function openAs(browser: Browser, name: string, path = "/"): Promise<Page> {
@@ -94,9 +95,7 @@ async function openTogether(browser: Browser, title: string) {
 
   const ben = await openAs(browser, "Ben Carter", new URL(ana.url()).pathname);
   let behind = true;
-  await ben.route("**/api/documents/*", (route) =>
-    behind && route.request().method() === "GET" ? route.abort() : route.continue(),
-  );
+  await ben.route("**/sync", (route) => (behind ? route.abort() : route.continue()));
   const catchUp = () => {
     behind = false;
   };
@@ -177,6 +176,40 @@ test("shows another person's edits without a reload", async ({ browser }) => {
   await ben.keyboard.press("Control+End");
   await ben.keyboard.type(" and Ben");
   await expect(text(ana)).toContainText("Hello from Ana and Ben", { timeout: 10_000 });
+});
+
+test("shows who is here, and shares comments", async ({ browser }) => {
+  const { ana, ben, catchUp } = await openTogether(browser, "Talk");
+  catchUp();
+  await expect(ana.getByLabel(/Ben Carter is here/)).toBeVisible({ timeout: 10_000 });
+
+  await text(ben).getByText("Second part").selectText();
+  await ben.getByRole("button", { name: "Comments (0)" }).click();
+  await ben.getByLabel("Add a comment").fill("Is this final?");
+  await ben.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(ben.getByRole("listitem").getByText("Is this final?")).toBeVisible();
+
+  await ana.getByRole("button", { name: "Comments (1)" }).click({ timeout: 10_000 });
+  await expect(ana.getByRole("blockquote")).toHaveText("Second part");
+  await ana.getByRole("button", { name: "Resolve comment by Ben Carter" }).click();
+  await expect(ana.getByText("No comments yet.")).toBeVisible();
+});
+
+test("downloads a document as Markdown that can be imported again", async ({ browser }) => {
+  const ana = await openAs(browser, "Ana Reyes");
+  const markdown = "# Plan\n\nShip **Friday**\n\n- one\n- two";
+  await ana.getByLabel("File to import").setInputFiles({
+    name: "Plan.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(markdown),
+  });
+  await expect(text(ana)).toContainText("Friday");
+  await ana.getByRole("button", { name: "Download" }).click();
+  const download = ana.waitForEvent("download");
+  await ana.getByRole("menuitem", { name: "Markdown" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("Plan.md");
+  expect((await readFile(await file.path(), "utf8")).trim()).toBe(markdown);
 });
 
 test("keeps typing safe while the connection is down", async ({ browser }) => {

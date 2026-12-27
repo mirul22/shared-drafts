@@ -48,6 +48,24 @@ CREATE TABLE IF NOT EXISTS revisions (
 );
 CREATE INDEX IF NOT EXISTS revisions_document_idx ON revisions (document_id, id);
 
+CREATE TABLE IF NOT EXISTS comments (
+  id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  document_id uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  author_id   text NOT NULL REFERENCES users(id),
+  quote       text NOT NULL,
+  body        text NOT NULL,
+  resolved    boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS comments_document_idx ON comments (document_id);
+
+CREATE TABLE IF NOT EXISTS presence (
+  document_id uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  user_id     text NOT NULL REFERENCES users(id),
+  seen_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (document_id, user_id)
+);
+
 INSERT INTO users (id, name, email) VALUES
   ('ana',   'Ana Reyes',  'ana@example.com'),
   ('ben',   'Ben Carter', 'ben@example.com'),

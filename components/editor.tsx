@@ -9,8 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/client";
 import { DEFAULT_TITLE } from "@/lib/content";
+import { CommentsPanel } from "./comments-panel";
 import { ConfirmDialog } from "./confirm-dialog";
+import { ExportMenu } from "./export-menu";
 import { HistoryPanel } from "./history-panel";
+import { PeopleHere } from "./people-here";
 import { Toolbar } from "./toolbar";
 import { useDocumentEditor, type OpenDocument, type SaveState } from "./use-document-editor";
 import { UserMenu } from "./user-menu";
@@ -18,15 +21,27 @@ import { UserMenu } from "./user-menu";
 type Props = { doc: OpenDocument; notice?: string; share: ReactNode; userName: string };
 
 export function DocumentEditor({ doc, notice, share, userName }: Props) {
-  const { editor, canEdit, title, rename, status, saveNow, restore, saveAsCopy, discard } =
-    useDocumentEditor(doc);
+  const {
+    editor,
+    canEdit,
+    title,
+    rename,
+    status,
+    people,
+    comments,
+    setComments,
+    saveNow,
+    restore,
+    saveAsCopy,
+    discard,
+  } = useDocumentEditor(doc);
   const [discarding, setDiscarding] = useState(false);
   const blocked = status.state === "blocked";
 
   return (
     <>
-      <div className="sticky top-0 z-10 border-b bg-card">
-        <header className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="sticky top-0 z-10 border-b bg-card print:hidden">
+        <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
           <Button asChild variant="ghost" size="icon">
             {/* A full page load, so the list is never stale. */}
             <a
@@ -42,7 +57,7 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
             </a>
           </Button>
           <input
-            className="h-9 min-w-0 flex-1 truncate rounded-md px-2 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="order-last h-9 min-w-0 flex-1 basis-full truncate sm:order-none sm:basis-0 rounded-md px-2 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Document title"
             maxLength={120}
             placeholder={DEFAULT_TITLE}
@@ -55,6 +70,9 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
           {status.state === "failed" && (
             <Button variant="outline" size="sm" onClick={saveNow}>Try again</Button>
           )}
+          <PeopleHere people={people} />
+          <CommentsPanel documentId={doc.id} comments={comments} onChange={setComments} />
+          {editor && <ExportMenu editor={editor} title={title} />}
           {canEdit && !blocked && (
             <HistoryPanel documentId={doc.id} beforeOpen={saveNow} onRestore={restore} />
           )}
@@ -66,12 +84,12 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
 
       <main className="mx-auto w-full max-w-[816px] space-y-4 px-2 py-6 sm:px-4">
         {doc.role !== "owner" && (
-          <p className="px-2 text-sm text-muted-foreground">
+          <p className="px-2 text-sm text-muted-foreground print:hidden">
             Shared by {doc.ownerName}.{" "}
             {canEdit ? "You can edit it." : "You can read it but not change it."}
           </p>
         )}
-        {notice && <p className="px-2 text-sm text-muted-foreground">{notice}</p>}
+        {notice && <p className="px-2 text-sm text-muted-foreground print:hidden">{notice}</p>}
         {blocked && (
           <Alert>
             <TriangleAlert aria-hidden />
@@ -92,7 +110,7 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
             </AlertDescription>
           </Alert>
         )}
-        <EditorContent editor={editor} className="rounded-xl border bg-card" />
+        <EditorContent editor={editor} className="rounded-xl border bg-card print:border-0" />
       </main>
 
       <ConfirmDialog
