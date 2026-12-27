@@ -26,17 +26,17 @@ No passwords. Pick Ana Reyes (owner), Ben Carter (can edit) or Chloe Tan (view o
 - Import `.txt`, `.md` and `.docx` as a new document
 - Share by email with view or edit access, change it, and remove it
 - Owned and shared documents shown separately
+- Other people's saved edits appear without a reload
 - A warning instead of an overwrite when two people edit the same version
 
 ## What is not finished
 
 - Sign-in is a demo. Anyone with the link can pick any person, so please don't put private text in it.
-- No live typing together. Another person's edits show after a reload.
+- No letter by letter typing together. Another person's saved edits show within about 5 seconds.
 - Tables and images in imported files are dropped, and the app says so.
 
 ## What I would build next (2 to 4 hours)
 
-1. A notice as soon as someone else saves
-2. Version history
-3. Real sign-in
-4. Automated browser tests for the editor
+1. Version history
+2. Real sign-in
+3. Automated browser tests for the editor

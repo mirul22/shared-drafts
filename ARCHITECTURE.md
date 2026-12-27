@@ -33,13 +33,12 @@ Browser (React, Tiptap) → Next.js routes → Postgres
 
 ## Known limits
 
-- An open page doesn't show another person's edits until it is reloaded.
-- If access is removed while someone has the page open, they can still read what is already on their screen.
+- Another person's edits appear within about 5 seconds, not letter by letter. The page asks for a newer version while it is visible and you have nothing unsaved.
+- Two people typing in the same few seconds still clash. One of them gets the choice to keep a copy.
 - Very long document lists are not split into pages.
 
 ## Next 2 to 4 hours
 
-1. Show "Ben saved a newer version" before you start typing, not after.
-2. Version history, since each save already has a number.
-3. Real sign-in, replacing only `lib/session.ts`.
-4. Browser tests for the editor. The clash and lost connection cases were tested by hand.
+1. Version history, since each save already has a number.
+2. Real sign-in, replacing only `lib/session.ts`.
+3. Browser tests for the editor. The clash and lost connection cases were tested by hand.

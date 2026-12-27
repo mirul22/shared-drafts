@@ -2,7 +2,7 @@ import { z } from "zod";
 import { documentId, readBody, requireUser, respond } from "@/lib/api";
 import { checkContent, cleanTitle } from "@/lib/content";
 import { getDb } from "@/lib/db";
-import { deleteDocument, updateDocument } from "@/lib/documents";
+import { deleteDocument, getDocument, updateDocument } from "@/lib/documents";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -11,6 +11,13 @@ const changes = z.object({
   content: z.unknown(),
   version: z.number().int().positive(),
 });
+
+export function GET(_request: Request, { params }: Context) {
+  return respond(async () => {
+    const user = await requireUser();
+    return getDocument(await getDb(), user.id, await documentId(params));
+  });
+}
 
 export function PATCH(request: Request, { params }: Context) {
   return respond(async () => {
