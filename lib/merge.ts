@@ -26,6 +26,11 @@ export function mergeContent(
   }
 }
 
+/** True if both hold the same text and formatting. */
+export function sameContent(a: JSONContent, b: JSONContent): boolean {
+  return same(checkContent(a), checkContent(b));
+}
+
 type Blocks = JSONContent[];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -44,16 +49,36 @@ function mergeBlocks(base: Blocks, mine: Blocks, theirs: Blocks): Blocks | null 
     } else if (part.conflict) {
       const { o, a, b } = part.conflict;
       const settled = settle(parse(o), parse(a), parse(b));
-      if (!settled) return null;
+      if (!settled || bringsBack(settled, parse(o), parse(a), parse(b))) return null;
       result.push(...settled);
     }
   }
   return result;
 }
 
+/** True if the result holds an old block that one of them removed or rewrote. */
+function bringsBack(result: Blocks, base: Blocks, mine: Blocks, theirs: Blocks): boolean {
+  const has = (blocks: Blocks, block: JSONContent) => blocks.some((other) => same(other, block));
+  return base.some(
+    (old) => !isBlank(old) && has(result, old) && !(has(mine, old) && has(theirs, old)),
+  );
+}
+
 /** A stretch that both people touched. Look closer, one block at a time. */
 function settle(base: Blocks, mine: Blocks, theirs: Blocks): Blocks | null {
   const result: Blocks = [];
+  // Both added the same thing first, like an empty line. Keep one, so the
+  // blocks after it still line up with the version they came from.
+  while (
+    mine.length > base.length &&
+    theirs.length > base.length &&
+    same(mine[0], theirs[0]) &&
+    !same(mine[0], base[0])
+  ) {
+    result.push(mine[0]);
+    mine = mine.slice(1);
+    theirs = theirs.slice(1);
+  }
   let i = 0;
   for (; i < base.length && i < mine.length && i < theirs.length; i++) {
     const block = mergeBlock(base[i], mine[i], theirs[i]);

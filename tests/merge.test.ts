@@ -63,7 +63,16 @@ describe("merging two people's edits", () => {
     expect(texts(mergeContent(base, doc(...base.content!, p("new")), fromDatabase))).toEqual(["Hi", "new"]);
   });
 
-  it("never drops new words, over 2,000 random pairs of edits", () => {
+  it("doesn't bring back a line that one person changed", () => {
+    const merged = mergeContent(
+      doc(p("intro"), p(), p("plan")),
+      doc(p("intro"), p(), p(), p("plan")),
+      doc(p("intro"), p(), p(), p("plan B")),
+    );
+    expect(texts(merged)).toEqual(["intro", "plan B"]);
+  });
+
+  it("never drops new words, or brings back old ones, over 2,000 random pairs of edits", () => {
     let seed = 7;
     const random = (max: number) => {
       seed = (seed * 48271) % 2147483647;
@@ -73,7 +82,7 @@ describe("merging two people's edits", () => {
       const next = [...words];
       for (let n = 0; n <= random(3); n++) {
         const at = random(next.length + 1);
-        const word = `${who}${n}`;
+        const word = random(4) === 0 ? "" : `${who}${n}`; // sometimes an empty line
         [() => next.splice(at, 1, word), () => next.splice(at, 0, word), () => next.splice(at, 1)][random(3)]();
       }
       return next;
@@ -88,8 +97,11 @@ describe("merging two people's edits", () => {
       const merged = texts(mergeContent(make(base), make(mine), make(theirs)));
       if (!merged) continue;
       merges++;
-      const added = [...mine, ...theirs].filter((word) => !word.startsWith("base"));
+      const added = [...mine, ...theirs].filter((word) => word && !word.startsWith("base"));
       expect(merged, JSON.stringify({ base, mine, theirs })).toEqual(expect.arrayContaining(added));
+      const gone = base.filter((word) => !mine.includes(word) || !theirs.includes(word));
+      expect(merged.filter((word) => gone.includes(word))).toEqual([]);
+      expect(new Set(merged).size, "nothing is doubled").toBe(merged.length);
     }
     expect(merges).toBeGreaterThan(500);
   });

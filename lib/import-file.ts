@@ -2,10 +2,15 @@ import type { JSONContent } from "@tiptap/core";
 import { generateJSON } from "@tiptap/html/server";
 import mammoth from "mammoth";
 import { marked } from "marked";
-import { checkContent, cleanTitle, extensions } from "./content";
+import {
+  checkContent,
+  cleanTitle,
+  extensions,
+  FILE_TOO_LARGE,
+  MAX_FILE_BYTES,
+} from "./content";
 import { AppError } from "./errors";
 
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export type ImportedFile = {
   title: string;
@@ -49,7 +54,7 @@ async function docxToHtml(bytes: Uint8Array): Promise<string> {
 
 export async function importFile(name: string, bytes: Uint8Array): Promise<ImportedFile> {
   if (bytes.length > MAX_FILE_BYTES) {
-    throw new AppError(413, "The file is too large. The limit is 2 MB.");
+    throw new AppError(413, FILE_TOO_LARGE);
   }
   const extension = name.toLowerCase().match(/\.(txt|md|docx)$/)?.[1];
   if (!extension) {

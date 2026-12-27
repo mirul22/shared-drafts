@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { checkContent, cleanTitle } from "@/lib/content";
-import { importFile, MAX_FILE_BYTES } from "@/lib/import-file";
+import { checkContent, cleanTitle, MAX_FILE_BYTES } from "@/lib/content";
+import { importFile } from "@/lib/import-file";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
