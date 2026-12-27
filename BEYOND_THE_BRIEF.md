@@ -11,7 +11,7 @@ Shared Drafts was built for the Ajaia AI-Native Full Stack Developer assessment.
 | One small enhancement | **Smart merge:** two people can edit the same document, and both edits are kept | Sharing with edit access creates this problem, so the feature isn't finished without it |
 | (stretch) Version history | **History that shows changed words** and can restore any version | "Who changed this, and can I get it back?" is the next question after sharing |
 | (stretch) Collaboration, comments, export | Who's here, comments on selected text, Markdown and PDF | Small additions once the base was solid |
-| At least one meaningful test | 43 unit and database tests, 11 browser tests with two people at once, all run on every pull request | The risky parts only break when two people act together |
+| At least one meaningful test | 43 unit and database tests, 11 browser tests (6 with two people signed in), all run on every pull request | The risky parts only break when two people act together |
 | Setup instructions | `npm install`, `npm run dev`. No database or accounts needed | A reviewer's time shouldn't go into setup |
 
 ## The two that matter most

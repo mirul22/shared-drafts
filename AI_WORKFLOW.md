@@ -43,7 +43,7 @@ The last three were AI mistakes in code whose tests all passed. Passing tests we
 ## How it was checked
 
 - **43 unit and database tests**, run on a real Postgres engine: access, saving, merging, history, comments and import.
-- **11 browser tests**, most with two people signed in at once: merging, a clash, a lost connection, history, comments and export.
+- **11 browser tests**, 6 of them with two people signed in at once: merging, a clash, a lost connection, history, comments and export.
 - **25 checks over HTTP** against the live app, including a stranger, a viewer, an editor and the owner.
 - **By hand in a browser:** formatting after reload, phone width, light and dark.
 - Type check, lint and all tests run on every pull request.

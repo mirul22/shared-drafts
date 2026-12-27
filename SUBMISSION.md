@@ -4,6 +4,7 @@ Shared Drafts, built for the **Ajaia AI-Native Full Stack Developer assessment**
 
 **Candidate:** Muhammad Amirul Ikmal Bin Mohd Ridzwan
 **Live app:** https://shared-drafts.vercel.app
+**Code and pull requests:** https://github.com/mirul22/shared-drafts
 **Video:** see `VIDEO.txt`
 
 ## What is included
