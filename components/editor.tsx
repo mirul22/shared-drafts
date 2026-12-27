@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/client";
 import { DEFAULT_TITLE } from "@/lib/content";
 import { ConfirmDialog } from "./confirm-dialog";
+import { HistoryPanel } from "./history-panel";
 import { Toolbar } from "./toolbar";
 import { useDocumentEditor, type OpenDocument, type SaveState } from "./use-document-editor";
 import { UserMenu } from "./user-menu";
@@ -17,7 +18,7 @@ import { UserMenu } from "./user-menu";
 type Props = { doc: OpenDocument; notice?: string; share: ReactNode; userName: string };
 
 export function DocumentEditor({ doc, notice, share, userName }: Props) {
-  const { editor, canEdit, title, rename, status, saveNow, saveAsCopy, discard } =
+  const { editor, canEdit, title, rename, status, saveNow, restore, saveAsCopy, discard } =
     useDocumentEditor(doc);
   const [discarding, setDiscarding] = useState(false);
   const blocked = status.state === "blocked";
@@ -53,6 +54,9 @@ export function DocumentEditor({ doc, notice, share, userName }: Props) {
           {canEdit ? <SaveStatus status={status} /> : <Badge variant="secondary">View only</Badge>}
           {status.state === "failed" && (
             <Button variant="outline" size="sm" onClick={saveNow}>Try again</Button>
+          )}
+          {canEdit && !blocked && (
+            <HistoryPanel documentId={doc.id} beforeOpen={saveNow} onRestore={restore} />
           )}
           {share}
           <UserMenu name={userName} beforeSwitch={saveNow} />

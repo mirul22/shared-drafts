@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { callApi, errorText } from "@/lib/client";
 import { DEFAULT_TITLE, extensions } from "@/lib/content";
-import type { FullDocument } from "@/lib/documents";
+import type { FullDocument, Snapshot } from "@/lib/documents";
 import { AppError } from "@/lib/errors";
 import { mergeContent } from "@/lib/merge";
 
@@ -38,6 +38,7 @@ export function useDocumentEditor(doc: OpenDocument) {
     // What the server had at that version. Merging needs it to see who changed what.
     synced: { title: doc.title, content: doc.content },
     dirty: false,
+    checkpoint: false,
     blocked: false,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     inFlight: null as Promise<boolean> | null,
@@ -96,13 +97,16 @@ export function useDocumentEditor(doc: OpenDocument) {
   async function sendChanges(): Promise<boolean> {
     const s = save.current;
     const sent = { title: s.title, content: s.content };
+    const { checkpoint } = s;
     try {
       const result = await callApi<{ version: number }>("PATCH", `/api/documents/${doc.id}`, {
         ...sent,
         version: s.version,
+        checkpoint,
       });
       s.version = result.version;
       s.synced = sent;
+      if (checkpoint) s.checkpoint = false;
       setStatus({ state: s.dirty ? "saving" : "saved" });
       return true;
     } catch (saveError) {
@@ -180,6 +184,15 @@ export function useDocumentEditor(doc: OpenDocument) {
     };
   }, []);
 
+  /** Puts an old version back as a normal edit, so it can be undone. */
+  function restore(old: Snapshot) {
+    if (!editor) return;
+    editor.commands.setContent(old.content, { emitUpdate: false });
+    save.current.checkpoint = true;
+    setTitle(old.title);
+    changed({ title: old.title, content: editor.getJSON() });
+  }
+
   async function saveAsCopy(): Promise<void> {
     const { id } = await callApi<{ id: string }>("POST", "/api/documents", {
       title: `${save.current.title || DEFAULT_TITLE} (my copy)`,
@@ -194,7 +207,7 @@ export function useDocumentEditor(doc: OpenDocument) {
     window.location.reload();
   }
 
-  return { editor, canEdit, title, rename, status, saveNow, saveAsCopy, discard };
+  return { editor, canEdit, title, rename, status, saveNow, restore, saveAsCopy, discard };
 }
 
 /** Swaps in only the part that changed, so the cursor stays where it is. */

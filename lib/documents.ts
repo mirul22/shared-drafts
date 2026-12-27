@@ -20,6 +20,10 @@ export type FullDocument = DocumentSummary & {
   version: number;
 };
 
+export type RevisionSummary = { id: number; savedAt: Date; savedBy: string };
+export type Snapshot = { title: string; content: JSONContent };
+export type Revision = Snapshot & { previous: Snapshot | null };
+
 const NOT_FOUND = "This document doesn't exist, or you don't have access to it.";
 
 // Every read goes through this join, so a document with no owner or share
@@ -78,8 +82,14 @@ export async function createDocument(
   input: { title: string; content: JSONContent },
 ): Promise<string> {
   const rows = await db.query<{ id: string }>(
-    `INSERT INTO documents (owner_id, title, content)
-     VALUES ($1, $2, $3::jsonb) RETURNING id`,
+    `WITH created AS (
+       INSERT INTO documents (owner_id, title, content)
+       VALUES ($1, $2, $3::jsonb) RETURNING id, title, content, owner_id
+     ), history AS (
+       INSERT INTO revisions (document_id, title, content, saved_by)
+       SELECT id, title, content, owner_id FROM created
+     )
+     SELECT id FROM created`,
     [userId, input.title, JSON.stringify(input.content)],
   );
   return rows[0].id;
@@ -89,22 +99,50 @@ export async function createDocument(
  * Saves only if the caller has the newest version, so one person can't
  * silently overwrite another. Permission and version are checked inside the
  * UPDATE itself, which leaves no gap between checking and writing.
+ *
+ * The same statement records history. Autosave runs every second or so, so one
+ * person's saves within 5 minutes share one entry. A checkpoint always gets its
+ * own, so restoring an old version never replaces what was there before it.
  */
 export async function updateDocument(
   db: Db,
   userId: string,
   id: string,
-  input: { title: string; content: JSONContent; version: number },
+  input: Snapshot & { version: number; checkpoint?: boolean },
 ): Promise<number> {
   const rows = await db.query<{ version: number }>(
-    `UPDATE documents d
-     SET title = $3, content = $4::jsonb, version = d.version + 1, updated_at = now()
-     WHERE d.id = $2 AND d.version = $5
-       AND (d.owner_id = $1 OR EXISTS (
-         SELECT 1 FROM shares s
-         WHERE s.document_id = d.id AND s.user_id = $1 AND s.role = 'editor'))
-     RETURNING d.version`,
-    [userId, id, input.title, JSON.stringify(input.content), input.version],
+    `WITH saved AS (
+       UPDATE documents d
+       SET title = $3, content = $4::jsonb, version = d.version + 1, updated_at = now()
+       WHERE d.id = $2 AND d.version = $5
+         AND (d.owner_id = $1 OR EXISTS (
+           SELECT 1 FROM shares s
+           WHERE s.document_id = d.id AND s.user_id = $1 AND s.role = 'editor'))
+       RETURNING d.id, d.version, d.title, d.content
+     ), latest AS (
+       SELECT id, saved_by, started_at FROM revisions
+       WHERE document_id = $2 ORDER BY id DESC LIMIT 1
+     ), extended AS (
+       UPDATE revisions r
+       SET title = saved.title, content = saved.content, saved_at = now()
+       FROM saved, latest
+       WHERE r.id = latest.id AND latest.saved_by = $1 AND NOT $6::boolean
+         AND latest.started_at > now() - interval '5 minutes'
+       RETURNING r.id
+     ), added AS (
+       INSERT INTO revisions (document_id, title, content, saved_by)
+       SELECT id, title, content, $1 FROM saved
+       WHERE NOT EXISTS (SELECT 1 FROM extended)
+     )
+     SELECT version FROM saved`,
+    [
+      userId,
+      id,
+      input.title,
+      JSON.stringify(input.content),
+      input.version,
+      input.checkpoint ?? false,
+    ],
   );
   if (rows[0]) return rows[0].version;
 
@@ -162,4 +200,42 @@ export async function unshareDocument(
     id,
     personId,
   ]);
+}
+
+/** Viewers can't see history, because it can hold text that was taken out. */
+async function requireEditor(db: Db, userId: string, id: string): Promise<void> {
+  const doc = await getDocument(db, userId, id);
+  if (doc.role === "viewer") throw new AppError(403, "Only people who can edit can see history.");
+}
+
+export async function listRevisions(db: Db, userId: string, id: string): Promise<RevisionSummary[]> {
+  await requireEditor(db, userId, id);
+  // shortcut: only the newest 100 are listed, add paging if people need older ones
+  return db.query<RevisionSummary>(
+    `SELECT r.id, r.saved_at AS "savedAt", u.name AS "savedBy"
+     FROM revisions r JOIN users u ON u.id = r.saved_by
+     WHERE r.document_id = $1 ORDER BY r.id DESC LIMIT 100`,
+    [id],
+  );
+}
+
+/** One saved version, with the one before it to compare against. */
+export async function getRevision(
+  db: Db,
+  userId: string,
+  id: string,
+  revisionId: number,
+): Promise<Revision> {
+  await requireEditor(db, userId, id);
+  const [revision, previous] = await db.query<Snapshot & { id: number }>(
+    `SELECT id, title, content FROM revisions
+     WHERE document_id = $1 AND id <= $2 ORDER BY id DESC LIMIT 2`,
+    [id, revisionId],
+  );
+  if (revision?.id !== revisionId) throw new AppError(404, "This version doesn't exist.");
+  return {
+    title: revision.title,
+    content: revision.content,
+    previous: previous ? { title: previous.title, content: previous.content } : null,
+  };
 }

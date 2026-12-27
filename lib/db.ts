@@ -37,6 +37,17 @@ CREATE TABLE IF NOT EXISTS shares (
 );
 CREATE INDEX IF NOT EXISTS shares_user_idx ON shares (user_id);
 
+CREATE TABLE IF NOT EXISTS revisions (
+  id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  document_id uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  title       text NOT NULL,
+  content     jsonb NOT NULL,
+  saved_by    text NOT NULL REFERENCES users(id),
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  saved_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS revisions_document_idx ON revisions (document_id, id);
+
 INSERT INTO users (id, name, email) VALUES
   ('ana',   'Ana Reyes',  'ana@example.com'),
   ('ben',   'Ben Carter', 'ben@example.com'),
@@ -63,6 +74,11 @@ WITH sample AS (
 INSERT INTO shares (document_id, user_id, role)
 SELECT id, u.user_id, u.role FROM sample,
   (VALUES ('ben', 'editor'), ('chloe', 'viewer')) AS u(user_id, role);
+
+-- Documents made before history existed start with what they hold now.
+INSERT INTO revisions (document_id, title, content, saved_by)
+SELECT id, title, content, owner_id FROM documents d
+WHERE NOT EXISTS (SELECT 1 FROM revisions r WHERE r.document_id = d.id);
 
 COMMIT;
 `;
