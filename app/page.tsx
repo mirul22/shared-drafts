@@ -23,21 +23,19 @@ export default async function HomePage() {
   const documents = await listDocuments(db, user.id);
   return (
     <>
-      <header className="topbar">
-        <h1>Shared Drafts</h1>
+      <header className="flex h-16 items-center justify-between border-b bg-card px-4">
+        <h1 className="text-lg font-semibold tracking-tight">Shared Drafts</h1>
         <UserMenu name={user.name} />
       </header>
-      <main className="home">
-        <DocumentList
-          documents={documents.map(({ id, title, ownerName, role, updatedAt }) => ({
-            id,
-            title,
-            ownerName,
-            role,
-            updated: timeAgo(updatedAt),
-          }))}
-        />
-      </main>
+      <DocumentList
+        documents={documents.map(({ id, title, ownerName, role, updatedAt }) => ({
+          id,
+          title,
+          ownerName,
+          role,
+          updated: timeAgo(updatedAt),
+        }))}
+      />
     </>
   );
 }
