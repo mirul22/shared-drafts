@@ -8,7 +8,7 @@
 
 | Item | Where |
 |---|---|
-| Source code | `app/`, `components/`, `lib/`, `tests/` and the config files |
+| Source code | `app/`, `components/`, `lib/`, `tests/`, `e2e/` and the config files |
 | Setup and run instructions | `README.md` |
 | Architecture note | `ARCHITECTURE.md` |
 | AI workflow note | `AI_WORKFLOW.md` |
@@ -39,4 +39,4 @@ No passwords. Pick Ana Reyes (owner), Ben Carter (can edit) or Chloe Tan (view o
 
 1. Version history
 2. Real sign-in
-3. Automated browser tests for the editor
+3. Error monitoring on the live app

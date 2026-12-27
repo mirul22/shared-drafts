@@ -102,7 +102,7 @@ function connect(): Promise<Db> {
   if (process.env.VERCEL) {
     throw new Error("DATABASE_URL is not set. Files on Vercel are not kept.");
   }
-  return createLocalDb("./.data");
+  return createLocalDb(process.env.DATA_DIR ?? "./.data");
 }
 
 // Kept on globalThis so hot reload in development reuses one connection.

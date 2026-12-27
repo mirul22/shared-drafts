@@ -41,4 +41,4 @@ Browser (React, Tiptap) → Next.js routes → Postgres
 
 1. Version history, since each save already has a number.
 2. Real sign-in, replacing only `lib/session.ts`.
-3. Browser tests for the editor. The clash and lost connection cases were tested by hand.
+3. Error monitoring on the live app.
